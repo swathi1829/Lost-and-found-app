@@ -1,0 +1,170 @@
+
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:var(--font-sans);background:transparent}
+h2{font-size:18px;font-weight:500;color:var(--color-text-primary);margin-bottom:16px}
+label{font-size:13px;color:var(--color-text-secondary);display:block;margin-bottom:4px;margin-top:10px}
+input,select,textarea{width:100%;padding:8px 12px;border:0.5px solid var(--color-border-secondary);border-radius:var(--border-radius-md);font-size:14px;background:var(--color-background-primary);color:var(--color-text-primary);outline:none}
+input:focus,select:focus,textarea:focus{box-shadow:0 0 0 2px var(--color-border-secondary)}
+textarea{resize:none;height:72px}
+button{cursor:pointer;border:0.5px solid var(--color-border-secondary);border-radius:var(--border-radius-md);background:var(--color-background-primary);color:var(--color-text-primary);font-size:14px;padding:8px 16px;transition:background 0.15s}
+button:hover{background:var(--color-background-secondary)}
+button:active{transform:scale(0.98)}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+</style>
+
+<h2 class="sr-only">Universal Lost and Found Platform — report and browse lost or found items</h2>
+
+<div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;margin-bottom:16px">
+
+  <div style="background:var(--color-background-primary);border:0.5px solid var(--color-border-tertiary);border-radius:var(--border-radius-lg);padding:20px">
+    <h2><i class="ti ti-file-plus" aria-hidden="true" style="font-size:18px;vertical-align:-2px;margin-right:8px"></i>Report an item</h2>
+    <label>Type</label>
+    <select id="type">
+      <option value="Lost">Lost item</option>
+      <option value="Found">Found item</option>
+    </select>
+    <label>Item name <span style="color:var(--color-text-danger)">*</span></label>
+    <input id="name" type="text" placeholder="e.g. Blue backpack">
+    <label>Location <span style="color:var(--color-text-danger)">*</span></label>
+    <input id="location" type="text" placeholder="e.g. Central Park, Gate 3">
+    <label>Contact</label>
+    <input id="contact" type="text" placeholder="Phone or email">
+    <label>Description</label>
+    <textarea id="desc" placeholder="Colour, brand, distinguishing features…"></textarea>
+    <div id="form-err" style="font-size:13px;color:var(--color-text-danger);min-height:18px;margin-top:6px"></div>
+    <button id="submit-btn" style="width:100%;margin-top:10px;background:var(--color-background-info);color:var(--color-text-info);border-color:var(--color-border-info)" onclick="addItem()">
+      Submit report
+    </button>
+  </div>
+
+  <div style="background:var(--color-background-primary);border:0.5px solid var(--color-border-tertiary);border-radius:var(--border-radius-lg);padding:20px">
+    <h2><i class="ti ti-search" aria-hidden="true" style="font-size:18px;vertical-align:-2px;margin-right:8px"></i>Search & filter</h2>
+    <label>Search</label>
+    <div style="position:relative">
+      <i class="ti ti-search" aria-hidden="true" style="position:absolute;left:10px;top:50%;transform:translateY(-50%);font-size:16px;color:var(--color-text-tertiary)"></i>
+      <input id="search" type="text" placeholder="Name or location…" style="padding-left:32px" oninput="render()">
+    </div>
+    <label style="margin-top:14px">Filter by type</label>
+    <div style="display:flex;gap:8px;margin-top:4px">
+      <button id="f-all" onclick="setFilter('all')" style="flex:1;font-size:13px">All</button>
+      <button id="f-Lost" onclick="setFilter('Lost')" style="flex:1;font-size:13px">Lost</button>
+      <button id="f-Found" onclick="setFilter('Found')" style="flex:1;font-size:13px">Found</button>
+    </div>
+
+    <div style="margin-top:20px;border-top:0.5px solid var(--color-border-tertiary);padding-top:16px">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+        <div style="background:var(--color-background-secondary);border-radius:var(--border-radius-md);padding:12px;text-align:center">
+          <div style="font-size:13px;color:var(--color-text-secondary)">Total reports</div>
+          <div id="stat-total" style="font-size:22px;font-weight:500;margin-top:2px">0</div>
+        </div>
+        <div style="background:var(--color-background-secondary);border-radius:var(--border-radius-md);padding:12px;text-align:center">
+          <div style="font-size:13px;color:var(--color-text-secondary)">Showing</div>
+          <div id="stat-shown" style="font-size:22px;font-weight:500;margin-top:2px">0</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div style="background:var(--color-background-primary);border:0.5px solid var(--color-border-tertiary);border-radius:var(--border-radius-lg);padding:20px">
+  <h2><i class="ti ti-clipboard-list" aria-hidden="true" style="font-size:18px;vertical-align:-2px;margin-right:8px"></i>Reported items</h2>
+  <div id="items-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px"></div>
+  <div id="empty-state" style="display:none;text-align:center;padding:40px 20px;color:var(--color-text-secondary)">
+    <i class="ti ti-inbox" aria-hidden="true" style="font-size:36px;display:block;margin-bottom:8px"></i>
+    <div style="font-size:15px">No items yet. Be the first to report one!</div>
+  </div>
+</div>
+
+<script>
+let items = [];
+let activeFilter = 'all';
+
+try { items = JSON.parse(localStorage.getItem('lf_items_v2') || '[]'); } catch(e){}
+
+function save(){ try{localStorage.setItem('lf_items_v2', JSON.stringify(items));}catch(e){} }
+
+function setFilter(f){
+  activeFilter = f;
+  ['all','Lost','Found'].forEach(k=>{
+    const b = document.getElementById('f-'+k);
+    if(b) b.style.background = k===f ? 'var(--color-background-secondary)' : 'var(--color-background-primary)';
+  });
+  render();
+}
+
+function addItem(){
+  const name = document.getElementById('name').value.trim();
+  const location = document.getElementById('location').value.trim();
+  const err = document.getElementById('form-err');
+  if(!name || !location){
+    err.textContent = 'Item name and location are required.';
+    return;
+  }
+  err.textContent = '';
+  items.unshift({
+    id: Date.now(),
+    type: document.getElementById('type').value,
+    name,
+    location,
+    contact: document.getElementById('contact').value.trim(),
+    desc: document.getElementById('desc').value.trim(),
+    date: new Date().toLocaleDateString('en-GB',{day:'numeric',month:'short'})
+  });
+  save();
+  ['name','location','contact','desc'].forEach(id => document.getElementById(id).value = '');
+  render();
+}
+
+function deleteItem(id){
+  items = items.filter(i => i.id !== id);
+  save();
+  render();
+}
+
+function render(){
+  const q = document.getElementById('search').value.toLowerCase();
+  const filtered = items.filter(i => {
+    const matchType = activeFilter === 'all' || i.type === activeFilter;
+    const matchQ = !q || i.name.toLowerCase().includes(q) || i.location.toLowerCase().includes(q) || (i.desc||'').toLowerCase().includes(q);
+    return matchType && matchQ;
+  });
+
+  document.getElementById('stat-total').textContent = items.length;
+  document.getElementById('stat-shown').textContent = filtered.length;
+
+  const grid = document.getElementById('items-grid');
+  const empty = document.getElementById('empty-state');
+
+  if(filtered.length === 0){
+    grid.innerHTML = '';
+    empty.style.display = 'block';
+    empty.querySelector('div').textContent = items.length === 0 ? 'No items yet. Be the first to report one!' : 'No items match your search.';
+    return;
+  }
+  empty.style.display = 'none';
+
+  const isLost = t => t === 'Lost';
+  grid.innerHTML = filtered.map(i => `
+    <div style="border:0.5px solid var(--color-border-tertiary);border-radius:var(--border-radius-md);padding:14px;background:var(--color-background-secondary);position:relative">
+      <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin-bottom:8px">
+        <span style="font-size:11px;font-weight:500;padding:3px 10px;border-radius:20px;background:${isLost(i.type)?'var(--color-background-danger)':'var(--color-background-success)'};color:${isLost(i.type)?'var(--color-text-danger)':'var(--color-text-success)'}">
+          <i class="ti ti-${isLost(i.type)?'map-pin-off':'map-pin-check'}" aria-hidden="true" style="font-size:12px;vertical-align:-1px;margin-right:3px"></i>${i.type}
+        </span>
+        <button onclick="deleteItem(${i.id})" aria-label="Delete item" style="padding:4px 6px;border-radius:6px;line-height:1;font-size:13px;flex-shrink:0" title="Remove">
+          <i class="ti ti-trash" aria-hidden="true" style="font-size:14px;color:var(--color-text-tertiary)"></i>
+        </button>
+      </div>
+      <div style="font-size:15px;font-weight:500;color:var(--color-text-primary);margin-bottom:4px">${i.name}</div>
+      <div style="font-size:13px;color:var(--color-text-secondary);margin-bottom:${i.desc?'6px':'0'}">
+        <i class="ti ti-map-pin" aria-hidden="true" style="font-size:13px;vertical-align:-1px;margin-right:3px"></i>${i.location}
+      </div>
+      ${i.desc ? `<div style="font-size:13px;color:var(--color-text-secondary);line-height:1.5;margin-bottom:4px">${i.desc}</div>` : ''}
+      ${i.contact ? `<div style="font-size:12px;color:var(--color-text-tertiary);margin-top:4px"><i class="ti ti-phone" aria-hidden="true" style="font-size:12px;vertical-align:-1px;margin-right:3px"></i>${i.contact}</div>` : ''}
+      <div style="font-size:11px;color:var(--color-text-tertiary);margin-top:8px;text-align:right">${i.date}</div>
+    </div>
+  `).join('');
+}
+
+setFilter('all');
+</script>
